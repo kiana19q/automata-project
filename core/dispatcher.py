@@ -1,0 +1,57 @@
+from typing import Any, Callable
+
+from core.errors import ContractError, make_error, make_success
+from core.validator import (
+    parse_json_strict,
+    validate_envelope,
+    validate_operation_input,
+    validate_options,
+)
+
+Handler = Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], list[dict[str, Any]]]]
+
+# Each module will register its handlers here as it is implemented.
+HANDLERS: dict[str, Handler] = {}
+
+
+def dispatch_raw_request(raw_input: str) -> dict[str, Any]:
+    req_id: str | None = None
+    operation: str | None = None
+
+    try:
+        payload = parse_json_strict(raw_input)
+        # Extract best-effort metadata for error responses before full validation
+        if isinstance(payload.get("request_id"), str) and payload["request_id"]:
+            req_id = payload["request_id"]
+        if isinstance(payload.get("operation"), str) and payload["operation"]:
+            operation = payload["operation"]
+
+        req_id, operation, raw_inp, raw_opts = validate_envelope(payload)
+        validated_inp = validate_operation_input(operation, raw_inp)
+        validated_opts = validate_options(operation, raw_opts)
+
+        handler = HANDLERS.get(operation)
+        if handler is None:
+            raise ContractError(
+                "INTERNAL_ERROR",
+                f"Operation '{operation}' passed validation but is not implemented yet.",
+            )
+
+        result, trace = handler(validated_inp, validated_opts)
+        return make_success(req_id, operation, result, trace)
+
+    except ContractError as err:
+        return make_error(
+            code=err.code,
+            message=err.message,
+            request_id=req_id,
+            operation=operation,
+            details=err.details,
+        )
+    except Exception as exc:
+        return make_error(
+            code="INTERNAL_ERROR",
+            message=f"Unexpected internal error: {exc}",
+            request_id=req_id,
+            operation=operation,
+        )
