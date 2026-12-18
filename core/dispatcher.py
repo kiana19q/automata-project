@@ -20,6 +20,7 @@ from core.regular.regular_grammar import (
     handle_fa_to_regular_grammar,
     handle_regular_grammar_to_fa,
 )
+from core.tm.simulator import handle_tm_simulate
 
 
 
@@ -38,6 +39,8 @@ HANDLERS: dict[str, Handler] = {
     "fa.language_operation": handle_fa_language_operation,
     "regular_grammar.to_fa": handle_regular_grammar_to_fa,
     "fa.to_regular_grammar": handle_fa_to_regular_grammar,
+    "tm.simulate": handle_tm_simulate,
+
 
 
 
