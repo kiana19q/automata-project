@@ -1,3 +1,4 @@
+from core.regular.simulator import handle_fa_simulate
 from typing import Any, Callable
 
 from core.errors import ContractError, make_error, make_success
@@ -11,7 +12,10 @@ from core.validator import (
 Handler = Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], list[dict[str, Any]]]]
 
 # Each module will register its handlers here as it is implemented.
-HANDLERS: dict[str, Handler] = {}
+HANDLERS: dict[str, Handler] = {
+    "fa.simulate": handle_fa_simulate,
+}
+
 
 
 def dispatch_raw_request(raw_input: str) -> dict[str, Any]:
