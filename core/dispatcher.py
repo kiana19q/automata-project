@@ -8,12 +8,23 @@ from core.validator import (
     validate_operation_input,
     validate_options,
 )
+from core.regular.transforms import (
+    handle_fa_determinize,
+    handle_fa_minimize,
+    handle_fa_remove_epsilon,
+    handle_fa_to_regex,
+)
+
 
 Handler = Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], list[dict[str, Any]]]]
 
 # Each module will register its handlers here as it is implemented.
 HANDLERS: dict[str, Handler] = {
     "fa.simulate": handle_fa_simulate,
+    "fa.remove_epsilon": handle_fa_remove_epsilon,
+    "fa.determinize": handle_fa_determinize,
+    "fa.minimize": handle_fa_minimize,
+    "fa.to_regex": handle_fa_to_regex,
 }
 
 
