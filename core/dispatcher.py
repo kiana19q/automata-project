@@ -14,6 +14,8 @@ from core.regular.transforms import (
     handle_fa_remove_epsilon,
     handle_fa_to_regex,
 )
+from core.regular.regex_engine import handle_regex_membership, handle_regex_to_enfa
+
 
 
 Handler = Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], list[dict[str, Any]]]]
@@ -25,6 +27,9 @@ HANDLERS: dict[str, Handler] = {
     "fa.determinize": handle_fa_determinize,
     "fa.minimize": handle_fa_minimize,
     "fa.to_regex": handle_fa_to_regex,
+    "regex.to_enfa": handle_regex_to_enfa,
+    "regex.membership": handle_regex_membership,
+
 }
 
 
