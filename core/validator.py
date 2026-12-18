@@ -145,7 +145,7 @@ def validate_options(operation: str, options: dict[str, Any]) -> dict[str, Any]:
             raise ContractError("INVALID_OPTIONS", f"Unsupported options: {sorted(extra)}.")
 
         max_steps = options.get("max_steps", 10000)
-        max_configs = options.get("max_configurations", 1000)
+        max_configs = options.get("max_configurations", 10000)
         strategy = options.get("strategy", "bfs")
 
         if not _is_int(max_steps) or max_steps <= 0:
