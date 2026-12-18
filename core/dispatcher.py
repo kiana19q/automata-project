@@ -15,6 +15,12 @@ from core.regular.transforms import (
     handle_fa_to_regex,
 )
 from core.regular.regex_engine import handle_regex_membership, handle_regex_to_enfa
+from core.regular.language_ops import handle_fa_language_operation
+from core.regular.regular_grammar import (
+    handle_fa_to_regular_grammar,
+    handle_regular_grammar_to_fa,
+)
+
 
 
 
@@ -29,6 +35,11 @@ HANDLERS: dict[str, Handler] = {
     "fa.to_regex": handle_fa_to_regex,
     "regex.to_enfa": handle_regex_to_enfa,
     "regex.membership": handle_regex_membership,
+    "fa.language_operation": handle_fa_language_operation,
+    "regular_grammar.to_fa": handle_regular_grammar_to_fa,
+    "fa.to_regular_grammar": handle_fa_to_regular_grammar,
+
+
 
 }
 
