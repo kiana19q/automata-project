@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections import deque
-from itertools import product
 from typing import Any
 
 from core.models import CFG, CFGProduction
@@ -10,6 +9,7 @@ from core.cfg.grammar import (
     simplify_cfg,
     remove_epsilon_productions,
     remove_unit_productions,
+    simplify_basic,
 )
 
 
@@ -101,6 +101,7 @@ def to_cnf(grammar: CFG) -> CFG:
         start_symbol=start,
         productions=productions,
     )
+
     current = remove_epsilon_productions(current)
     current = remove_unit_productions(current)
 
@@ -110,7 +111,7 @@ def to_cnf(grammar: CFG) -> CFG:
     existing_variables = set(variables)
     existing_ids = {p.id for p in current.productions}
 
-    # If epsilon belongs to the language, preserve it only at the start.
+    # Preserve epsilon only at the start symbol.
     nullable_start = any(
         p.lhs == start and not p.rhs
         for p in current.productions
@@ -178,6 +179,7 @@ def to_cnf(grammar: CFG) -> CFG:
                     [rhs[index], helper],
                 )
             )
+
             current_lhs = helper
 
         binary_productions.append(
@@ -188,7 +190,6 @@ def to_cnf(grammar: CFG) -> CFG:
             )
         )
 
-    # Keep epsilon only as S -> epsilon.
     if nullable_start and not any(
         p.lhs == start and not p.rhs
         for p in binary_productions
@@ -274,6 +275,7 @@ def _derive(
         return None
 
     productions_by_lhs: dict[str, list[CFGProduction]] = {}
+
     for production in grammar.productions:
         productions_by_lhs.setdefault(
             production.lhs, []
@@ -371,7 +373,6 @@ def rightmost_derivation(
     return _derive(grammar, word, "rightmost", max_steps)
 
 
-
 def build_parse_tree(
     grammar: CFG,
     word: str | list[str],
@@ -379,6 +380,7 @@ def build_parse_tree(
 ) -> dict[str, Any] | None:
     """
     Build a parse tree using a leftmost derivation.
+
     Each node contains:
         symbol: grammar symbol
         children: child nodes
@@ -396,7 +398,9 @@ def build_parse_tree(
     productions_by_lhs: dict[str, list[CFGProduction]] = {}
 
     for production in grammar.productions:
-        productions_by_lhs.setdefault(production.lhs, []).append(production)
+        productions_by_lhs.setdefault(
+            production.lhs, []
+        ).append(production)
 
     root: dict[str, Any] = {
         "symbol": grammar.start_symbol,
@@ -416,7 +420,6 @@ def build_parse_tree(
 
         position = variable_positions[0]
         variable = current_form[position]
-
         selected = None
 
         for production in productions_by_lhs.get(variable, []):
@@ -430,13 +433,11 @@ def build_parse_tree(
                 selected = production
                 break
 
-        if selected is None:
-            return None
-
-        if not frontier:
+        if selected is None or not frontier:
             return None
 
         node = frontier.pop(0)
+
         if node["symbol"] != variable:
             return None
 
@@ -455,6 +456,7 @@ def build_parse_tree(
                 frontier.append(child)
 
     return root
+
 
 def generate_strings(
     grammar: CFG,
@@ -476,6 +478,7 @@ def generate_strings(
     terminals = set(grammar.terminals)
 
     productions_by_lhs: dict[str, list[CFGProduction]] = {}
+
     for production in grammar.productions:
         productions_by_lhs.setdefault(
             production.lhs, []
@@ -531,3 +534,262 @@ def generate_strings(
         list(item)
         for item in sorted(generated)
     ]
+
+
+def to_gnf(grammar: CFG) -> CFG:
+    """
+    Convert a CFG to Greibach Normal Form.
+
+    Non-empty productions have the form:
+        A -> a A1 A2 ... Ak
+
+    Epsilon is allowed only for the start symbol.
+    The start symbol does not occur on any right-hand side.
+    """
+    # First convert the grammar to CNF.
+    current = to_cnf(grammar)
+
+    variables = list(current.variables)
+    terminals = list(current.terminals)
+    start = current.start_symbol
+
+    if not current.productions:
+        return CFG(
+            type="CFG",
+            variables=variables,
+            terminals=terminals,
+            start_symbol=start,
+            productions=[],
+        )
+
+    existing_variables = set(variables)
+    existing_ids = {p.id for p in current.productions}
+    terminal_set = set(terminals)
+
+    # Keep the start symbol first in the variable ordering.
+    variables = [start] + [
+        variable
+        for variable in variables
+        if variable != start
+    ]
+
+    # Store productions as tuples.
+    rules: dict[str, list[tuple[str, ...]]] = {
+        variable: [] for variable in variables
+    }
+
+    seen: dict[str, set[tuple[str, ...]]] = {
+        variable: set() for variable in variables
+    }
+
+    def add_rule(
+        lhs: str,
+        rhs: tuple[str, ...] | list[str],
+    ) -> None:
+        value = tuple(rhs)
+
+        if value not in seen.setdefault(lhs, set()):
+            seen[lhs].add(value)
+            rules.setdefault(lhs, []).append(value)
+
+    for production in current.productions:
+        add_rule(production.lhs, production.rhs)
+
+    # Preserve the optional start epsilon production separately.
+    preserve_epsilon = () in rules.get(start, [])
+
+    if preserve_epsilon:
+        rules[start] = [
+            rhs for rhs in rules[start] if rhs
+        ]
+        seen[start].discard(())
+
+    original_variables = list(variables)
+    original_count = len(original_variables)
+
+    # Process each original variable in order.
+    for index in range(original_count):
+        lhs = original_variables[index]
+
+        # Substitute productions beginning with earlier variables.
+        for earlier_index in range(index):
+            earlier = original_variables[earlier_index]
+            expanded = []
+
+            for rhs in rules.get(lhs, []):
+                if rhs and rhs[0] == earlier:
+                    suffix = rhs[1:]
+
+                    for earlier_rhs in rules.get(earlier, []):
+                        expanded.append(earlier_rhs + suffix)
+                else:
+                    expanded.append(rhs)
+
+            rules[lhs] = []
+            seen[lhs] = set()
+
+            for rhs in expanded:
+                add_rule(lhs, rhs)
+
+        # Eliminate immediate left recursion.
+        recursive = []
+        non_recursive = []
+
+        for rhs in rules.get(lhs, []):
+            if rhs and rhs[0] == lhs:
+                alpha = rhs[1:]
+
+                if alpha:
+                    recursive.append(alpha)
+            else:
+                non_recursive.append(rhs)
+
+        if recursive:
+            # A variable with no non-recursive production
+            # cannot generate a terminal string.
+            if not non_recursive:
+                rules[lhs] = []
+                seen[lhs] = set()
+                continue
+
+            helper = _fresh_name(existing_variables, "R")
+            variables.append(helper)
+
+            rules[helper] = []
+            seen[helper] = set()
+
+            # A -> beta | beta R
+            rules[lhs] = []
+            seen[lhs] = set()
+
+            for beta in non_recursive:
+                add_rule(lhs, beta)
+                add_rule(lhs, beta + (helper,))
+
+            # R -> alpha | alpha R
+            for alpha in recursive:
+                add_rule(helper, alpha)
+                add_rule(helper, alpha + (helper,))
+
+    # Expand leading variables of original variables in reverse order.
+    variable_set = set(variables)
+
+    for index in range(original_count - 1, -1, -1):
+        lhs = original_variables[index]
+
+        expanded_rules = []
+        for rhs in rules.get(lhs, []):
+            if not rhs:
+                expanded_rules.append(rhs)
+                continue
+
+            leading = rhs[0]
+
+            if leading in variable_set:
+                leading_index = original_variables.index(leading)
+
+                if leading_index <= index:
+                    raise ValueError(
+                        "Unexpected leading variable after "
+                        "left-recursion elimination."
+                    )
+
+                for leading_rhs in rules.get(leading, []):
+                    expanded_rules.append(
+                        leading_rhs + rhs[1:]
+                    )
+            else:
+                expanded_rules.append(rhs)
+
+        rules[lhs] = []
+        seen[lhs] = set()
+
+        for rhs in expanded_rules:
+            add_rule(lhs, rhs)
+
+    # Helper variables created during left-recursion elimination
+    # begin with original variables. Original variables are now
+    # terminal-leading, so one substitution is sufficient.
+    helper_variables = [
+        variable
+        for variable in variables
+        if variable not in original_variables
+    ]
+
+    for lhs in helper_variables:
+        expanded_rules = []
+
+        for rhs in rules.get(lhs, []):
+            if not rhs:
+                expanded_rules.append(rhs)
+                continue
+
+            leading = rhs[0]
+
+            if leading in variable_set:
+                for leading_rhs in rules.get(leading, []):
+                    expanded_rules.append(
+                        leading_rhs + rhs[1:]
+                    )
+            else:
+                expanded_rules.append(rhs)
+
+        rules[lhs] = []
+        seen[lhs] = set()
+
+        for rhs in expanded_rules:
+            add_rule(lhs, rhs)
+
+    # Validate the resulting grammar.
+    final_productions: list[CFGProduction] = []
+    final_ids = set(existing_ids)
+    variable_set = set(variables)
+
+    for lhs in variables:
+        for rhs in rules.get(lhs, []):
+            if not rhs:
+                if lhs != start:
+                    raise ValueError(
+                        "GNF conversion produced epsilon "
+                        "for a non-start variable."
+                    )
+
+            elif rhs[0] not in terminal_set:
+                raise ValueError(
+                    f"GNF conversion failed for "
+                    f"{lhs} -> {list(rhs)}"
+                )
+
+            elif any(
+                symbol not in variable_set
+                for symbol in rhs[1:]
+            ):
+                raise ValueError(
+                    f"Invalid symbol after leading terminal "
+                    f"in {lhs} -> {list(rhs)}"
+                )
+
+            final_productions.append(
+                _copy_production(
+                    _fresh_id(final_ids, "gnf"),
+                    lhs,
+                    list(rhs),
+                )
+            )
+
+    if preserve_epsilon:
+        final_productions.append(
+            _copy_production(
+                _fresh_id(final_ids, "gnf_epsilon"),
+                start,
+                [],
+            )
+        )
+
+    return CFG(
+        type="CFG",
+        variables=variables,
+        terminals=terminals,
+        start_symbol=start,
+        productions=final_productions,
+    )
