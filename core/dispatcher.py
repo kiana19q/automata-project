@@ -1,3 +1,4 @@
+
 from typing import Any, Callable
 
 from core.cfg.handlers import (
@@ -8,6 +9,10 @@ from core.cfg.handlers import (
     handle_cfg_to_gnf,
 )
 from core.errors import ContractError, make_error, make_success
+from core.pda.conversions import (
+    handle_pda_convert_acceptance,
+    handle_pda_to_cfg,
+)
 from core.pda.simulator import (
     handle_pda_membership,
     handle_pda_simulate,
@@ -71,6 +76,8 @@ HANDLERS: dict[str, Handler] = {
     # Pushdown Automata
     "pda.simulate": handle_pda_simulate,
     "pda.membership": handle_pda_membership,
+    "pda.to_cfg": handle_pda_to_cfg,
+    "pda.convert_acceptance": handle_pda_convert_acceptance,
 
     # Turing Machine
     "tm.simulate": handle_tm_simulate,
