@@ -10,6 +10,9 @@ from core.cfg.grammar import (
     remove_epsilon_productions,
     remove_unit_productions,
     simplify_cfg,
+    leftmost_derivation,
+    rightmost_derivation,
+    build_parse_tree,
 )
 
 
@@ -143,7 +146,6 @@ class TestGrammarSimplification(unittest.TestCase):
             )
         )
 
-    
     def test_simplify_cfg(self):
         grammar = CFG(
             type="CFG",
@@ -169,6 +171,95 @@ class TestGrammarSimplification(unittest.TestCase):
         self.assertNotIn(("S", ("A",)), rules)
         self.assertNotIn(("A", ("B",)), rules)
         self.assertNotIn(("C", ("a",)), rules)
+
+    def test_leftmost_derivation(self):
+        grammar = CFG(
+            type="CFG",
+            variables=["S", "A", "B"],
+            terminals=["a", "b"],
+            start_symbol="S",
+            productions=[
+                CFGProduction("p1", "S", ["A", "B"]),
+                CFGProduction("p2", "A", ["a"]),
+                CFGProduction("p3", "B", ["b"]),
+            ],
+        )
+
+        result = leftmost_derivation(grammar, ["a", "b"])
+
+        self.assertEqual(
+            result,
+            [["S"], ["A", "B"], ["a", "B"], ["a", "b"]],
+        )
+
+    def test_rightmost_derivation(self):
+        grammar = CFG(
+            type="CFG",
+            variables=["S", "A", "B"],
+            terminals=["a", "b"],
+            start_symbol="S",
+            productions=[
+                CFGProduction("p1", "S", ["A", "B"]),
+                CFGProduction("p2", "A", ["a"]),
+                CFGProduction("p3", "B", ["b"]),
+            ],
+        )
+
+        result = rightmost_derivation(grammar, ["a", "b"])
+
+        self.assertEqual(
+            result,
+            [["S"], ["A", "B"], ["A", "b"], ["a", "b"]],
+        )
+
+    def test_build_parse_tree(self):
+        grammar = CFG(
+            type="CFG",
+            variables=["S", "A", "B"],
+            terminals=["a", "b"],
+            start_symbol="S",
+            productions=[
+                CFGProduction("p1", "S", ["A", "B"]),
+                CFGProduction("p2", "A", ["a"]),
+                CFGProduction("p3", "B", ["b"]),
+            ],
+        )
+
+        tree = build_parse_tree(grammar, ["a", "b"])
+
+        self.assertIsNotNone(tree)
+        self.assertEqual(tree["symbol"], "S")
+
+        self.assertEqual(
+            [child["symbol"] for child in tree["children"]],
+            ["A", "B"],
+        )
+
+        self.assertEqual(
+            tree["children"][0]["children"][0]["symbol"],
+            "a",
+        )
+
+        self.assertEqual(
+            tree["children"][1]["children"][0]["symbol"],
+            "b",
+        )
+
+    def test_build_parse_tree_invalid_string(self):
+        grammar = CFG(
+            type="CFG",
+            variables=["S"],
+            terminals=["a"],
+            start_symbol="S",
+            productions=[
+                CFGProduction("p1", "S", ["a"]),
+            ],
+        )
+
+        tree = build_parse_tree(grammar, ["b"])
+
+        self.assertIsNone(tree)
+
 
 if __name__ == "__main__":
     unittest.main()

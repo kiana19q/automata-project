@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 from collections import deque
+from copy import deepcopy
 
 from core.models import CFG, CFGProduction
 
 
 def _fresh_variable(existing: set[str], base: str = "X") -> str:
-    """Return a variable name that does not already exist."""
     candidate = base
     index = 0
 
@@ -19,7 +19,6 @@ def _fresh_variable(existing: set[str], base: str = "X") -> str:
 
 
 def _fresh_production_id(existing: set[str], base: str) -> str:
-    """Return a unique production ID."""
     candidate = base
     index = 1
 
@@ -32,7 +31,6 @@ def _fresh_production_id(existing: set[str], base: str) -> str:
 
 
 def generating_variables(grammar: CFG) -> set[str]:
-    """Find variables that can derive strings of terminals."""
     generating: set[str] = set()
 
     changed = True
@@ -52,7 +50,6 @@ def generating_variables(grammar: CFG) -> set[str]:
 
 
 def reachable_variables(grammar: CFG) -> set[str]:
-    """Find variables reachable from the start symbol."""
     reachable = {grammar.start_symbol}
     queue = deque([grammar.start_symbol])
 
@@ -66,10 +63,7 @@ def reachable_variables(grammar: CFG) -> set[str]:
 
         for production in productions_by_lhs.get(current, []):
             for symbol in production.rhs:
-                if (
-                    symbol in grammar.variables
-                    and symbol not in reachable
-                ):
+                if symbol in grammar.variables and symbol not in reachable:
                     reachable.add(symbol)
                     queue.append(symbol)
 
@@ -77,7 +71,6 @@ def reachable_variables(grammar: CFG) -> set[str]:
 
 
 def nullable_variables(grammar: CFG) -> set[str]:
-    """Find variables that can derive epsilon."""
     nullable: set[str] = set()
 
     changed = True
@@ -94,7 +87,6 @@ def nullable_variables(grammar: CFG) -> set[str]:
 
 
 def remove_non_generating(grammar: CFG) -> CFG:
-    """Remove non-generating variables and productions."""
     generating = generating_variables(grammar)
 
     if grammar.start_symbol not in generating:
@@ -133,7 +125,6 @@ def remove_non_generating(grammar: CFG) -> CFG:
 
 
 def remove_unreachable(grammar: CFG) -> CFG:
-    """Remove variables and productions unreachable from start."""
     reachable = reachable_variables(grammar)
 
     productions = [
@@ -159,7 +150,6 @@ def remove_unreachable(grammar: CFG) -> CFG:
 
 
 def simplify_basic(grammar: CFG) -> CFG:
-    """Remove non-generating and unreachable grammar components."""
     grammar = remove_non_generating(grammar)
 
     if grammar.productions:
@@ -169,7 +159,6 @@ def simplify_basic(grammar: CFG) -> CFG:
 
 
 def remove_epsilon_productions(grammar: CFG) -> CFG:
-    """Remove epsilon productions while preserving the language."""
     nullable = nullable_variables(grammar)
 
     variables = list(grammar.variables)
@@ -177,7 +166,6 @@ def remove_epsilon_productions(grammar: CFG) -> CFG:
     new_productions = []
 
     used_ids = {p.id for p in grammar.productions}
-
     preserve_epsilon = start_symbol in nullable
 
     if preserve_epsilon:
@@ -201,8 +189,7 @@ def remove_epsilon_productions(grammar: CFG) -> CFG:
             continue
 
         positions = [
-            i
-            for i, symbol in enumerate(production.rhs)
+            i for i, symbol in enumerate(production.rhs)
             if symbol in nullable
         ]
 
@@ -233,8 +220,7 @@ def remove_epsilon_productions(grammar: CFG) -> CFG:
                 production.id
                 if not removed
                 else _fresh_production_id(
-                    used_ids,
-                    f"{production.id}_e{mask}",
+                    used_ids, f"{production.id}_e{mask}"
                 )
             )
 
@@ -265,10 +251,9 @@ def remove_epsilon_productions(grammar: CFG) -> CFG:
 
 
 def remove_unit_productions(grammar: CFG) -> CFG:
-    """Remove unit productions such as A -> B."""
     variables = set(grammar.variables)
 
-    unit_graph: dict[str, set[str]] = {
+    unit_graph = {
         variable: set() for variable in grammar.variables
     }
 
@@ -279,7 +264,7 @@ def remove_unit_productions(grammar: CFG) -> CFG:
         ):
             unit_graph[production.lhs].add(production.rhs[0])
 
-    unit_closure: dict[str, set[str]] = {}
+    unit_closure = {}
 
     for variable in grammar.variables:
         reachable = {variable}
@@ -328,8 +313,7 @@ def remove_unit_productions(grammar: CFG) -> CFG:
                 )
 
                 production_id = _fresh_production_id(
-                    used_ids,
-                    base_id,
+                    used_ids, base_id
                 )
 
                 new_productions.append(
@@ -350,14 +334,6 @@ def remove_unit_productions(grammar: CFG) -> CFG:
 
 
 def simplify_cfg(grammar: CFG) -> CFG:
-    """
-    Perform complete CFG simplification:
-    1. Remove non-generating symbols.
-    2. Remove unreachable symbols.
-    3. Remove epsilon productions.
-    4. Remove unit productions.
-    5. Clean up the resulting grammar again.
-    """
     grammar = simplify_basic(grammar)
 
     if not grammar.productions:
@@ -368,3 +344,182 @@ def simplify_cfg(grammar: CFG) -> CFG:
     grammar = simplify_basic(grammar)
 
     return grammar
+
+
+def _derive(
+    grammar: CFG,
+    target: list[str],
+    strategy: str,
+) -> list[list[str]] | None:
+    if strategy not in {"leftmost", "rightmost"}:
+        raise ValueError("Invalid derivation strategy")
+
+    productions_by_lhs = {}
+
+    for production in grammar.productions:
+        productions_by_lhs.setdefault(production.lhs, []).append(production)
+
+    start = [grammar.start_symbol]
+    queue = deque([(start, [start])])
+    visited = {tuple(start)}
+
+    while queue:
+        current, history = queue.popleft()
+
+        if current == target:
+            return history
+
+        positions = [
+            i for i, symbol in enumerate(current)
+            if symbol in grammar.variables
+        ]
+
+        if not positions:
+            continue
+
+        index = positions[0] if strategy == "leftmost" else positions[-1]
+        variable = current[index]
+
+        for production in productions_by_lhs.get(variable, []):
+            next_form = (
+                current[:index]
+                + production.rhs
+                + current[index + 1:]
+            )
+
+            if len(next_form) > len(target):
+                continue
+
+            key = tuple(next_form)
+
+            if key in visited:
+                continue
+
+            visited.add(key)
+            queue.append((next_form, history + [next_form]))
+
+    return None
+
+
+def leftmost_derivation(
+    grammar: CFG,
+    target: list[str],
+) -> list[list[str]] | None:
+    return _derive(grammar, target, "leftmost")
+
+
+def rightmost_derivation(
+    grammar: CFG,
+    target: list[str],
+) -> list[list[str]] | None:
+    return _derive(grammar, target, "rightmost")
+
+
+def build_parse_tree(
+    grammar: CFG,
+    target: list[str],
+    max_steps: int = 1000,
+    max_symbols: int | None = None,
+) -> dict | None:
+    """
+    Build a parse tree for a target string.
+
+    Returns a nested dictionary with symbol and children keys.
+    Returns None if no derivation is found within the limits.
+    """
+    if max_steps < 0:
+        raise ValueError("max_steps must be non-negative")
+
+    if max_symbols is None:
+        max_symbols = max(20, len(target) * 2 + 10)
+
+    if max_symbols < 1:
+        raise ValueError("max_symbols must be positive")
+
+    productions_by_lhs = {}
+
+    for production in grammar.productions:
+        productions_by_lhs.setdefault(production.lhs, []).append(production)
+
+    start_tree = {
+        "symbol": grammar.start_symbol,
+        "children": [],
+    }
+
+    queue = deque([
+        ([grammar.start_symbol], start_tree, 0)
+    ])
+
+    visited = {(grammar.start_symbol,)}
+
+    while queue:
+        current, tree, steps = queue.popleft()
+
+        if current == target:
+            return tree
+
+        if steps >= max_steps:
+            continue
+
+        positions = [
+            i for i, symbol in enumerate(current)
+            if symbol in grammar.variables
+        ]
+
+        if not positions:
+            continue
+
+        index = positions[0]
+        variable = current[index]
+
+        for production in productions_by_lhs.get(variable, []):
+            next_form = (
+                current[:index]
+                + production.rhs
+                + current[index + 1:]
+            )
+
+            if len(next_form) > max_symbols:
+                continue
+
+            key = tuple(next_form)
+
+            if key in visited:
+                continue
+
+            visited.add(key)
+
+            next_tree = deepcopy(tree)
+
+            # Locate the corresponding leftmost unexpanded variable node.
+            pending = [next_tree]
+            target_node = None
+
+            while pending:
+                node = pending.pop(0)
+
+                if (
+                    node["symbol"] == variable
+                    and not node["children"]
+                ):
+                    target_node = node
+                    break
+
+                pending.extend(
+                    child
+                    for child in node["children"]
+                    if child["symbol"] in grammar.variables
+                    and not child["children"]
+                )
+
+            if target_node is None:
+                continue
+
+            target_node["children"] = [
+                {"symbol": symbol, "children": []}
+                for symbol in production.rhs
+            ]
+
+            queue.append((next_form, next_tree, steps + 1))
+
+    return None

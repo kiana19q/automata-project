@@ -1,6 +1,7 @@
-from core.regular.simulator import handle_fa_simulate
+
 from typing import Any, Callable
 
+from core.regular.simulator import handle_fa_simulate
 from core.errors import ContractError, make_error, make_success
 from core.validator import (
     parse_json_strict,
@@ -21,13 +22,18 @@ from core.regular.regular_grammar import (
     handle_regular_grammar_to_fa,
 )
 from core.tm.simulator import handle_tm_simulate
+from core.pda.simulator import (
+    handle_pda_membership,
+    handle_pda_simulate,
+)
 
 
+Handler = Callable[
+    [dict[str, Any], dict[str, Any]],
+    tuple[dict[str, Any], list[dict[str, Any]]],
+]
 
-
-Handler = Callable[[dict[str, Any], dict[str, Any]], tuple[dict[str, Any], list[dict[str, Any]]]]
-
-# Each module will register its handlers here as it is implemented.
+# Each module registers its handlers here.
 HANDLERS: dict[str, Handler] = {
     "fa.simulate": handle_fa_simulate,
     "fa.remove_epsilon": handle_fa_remove_epsilon,
@@ -40,12 +46,9 @@ HANDLERS: dict[str, Handler] = {
     "regular_grammar.to_fa": handle_regular_grammar_to_fa,
     "fa.to_regular_grammar": handle_fa_to_regular_grammar,
     "tm.simulate": handle_tm_simulate,
-
-
-
-
+    "pda.simulate": handle_pda_simulate,
+    "pda.membership": handle_pda_membership,
 }
-
 
 
 def dispatch_raw_request(raw_input: str) -> dict[str, Any]:
@@ -54,9 +57,11 @@ def dispatch_raw_request(raw_input: str) -> dict[str, Any]:
 
     try:
         payload = parse_json_strict(raw_input)
-        # Extract best-effort metadata for error responses before full validation
+
+        # Extract best-effort metadata for error responses before full validation.
         if isinstance(payload.get("request_id"), str) and payload["request_id"]:
             req_id = payload["request_id"]
+
         if isinstance(payload.get("operation"), str) and payload["operation"]:
             operation = payload["operation"]
 
@@ -82,6 +87,7 @@ def dispatch_raw_request(raw_input: str) -> dict[str, Any]:
             operation=operation,
             details=err.details,
         )
+
     except Exception as exc:
         return make_error(
             code="INTERNAL_ERROR",
